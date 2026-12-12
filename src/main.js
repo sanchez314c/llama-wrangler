@@ -16,11 +16,6 @@ if (process.platform === 'linux') {
   // never composites its first frame, so ready-to-show never fires and it never maps.
   if (require('./shared/windowChrome').detectWindowChrome(process.platform, process.env) !== 'compositor') {
     app.commandLine.appendSwitch('disable-gpu-compositing');
-  } else {
-    // Electron 39 on Hyprland mis-scales monitors below 1.0 (reports 0.82 on the 0.75
-    // AOCs) and the content fills only ~75% of the window. Pinning the base scale to 1
-    // restores the real per-monitor scale (0.75 / 1.25).
-    app.commandLine.appendSwitch('force-device-scale-factor', '1');
   }
 }
 // FIX: Remove remote-debugging-port — exposes DevTools to any local process
