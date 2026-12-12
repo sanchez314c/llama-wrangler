@@ -9,6 +9,15 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed — Window behavior fix (desktop-aware window chrome)
+- Window chrome now picked by desktop: Hyprland (HYPRLAND_INSTANCE_SIGNATURE / XDG_CURRENT_DESKTOP) = compositor chrome; everything else = app chrome (src/shared/windowChrome.js)
+- App chrome: body float gap widened 16px → 40px so the app-drawn shadow never clips square; body::before rounded shadow (radius = --radius-xl panel corner, 20px)
+- Compositor chrome (Hyprland): html.compositor-chrome removes the margin and CSS shadow — the window IS the panel
+- App chrome on Linux/Windows: system resize off (resizable: false), app-drawn resize grab strips on all 4 edges + 4 corners of the visible panel (src/resize-handles.js, src/shared/windowResize.js) with correct cursors and 900×600 min size; new window-get-bounds / window-set-bounds IPC with bounds validation in main.js
+- Non-Hyprland Linux now starts through XWayland (ozone-platform=x11) so left/top resize works
+- Minimize/maximize on Hyprland go through Hyprland commands addressed to the app's own window (omarchy-hyprland-window-minimize, Lua dispatcher with classic fallback), falling back to Electron elsewhere or on failure (src/main/hyprland-window-controls.js)
+- npm test now runs node --test (Node builtin test runner; no new dependencies)
+
 ---
 
 ## [1.2.2] — 2026-03-14 17:43

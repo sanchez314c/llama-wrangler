@@ -10,15 +10,40 @@ app.commandLine.appendSwitch('no-sandbox');
 app.commandLine.appendSwitch('disable-gpu-sandbox');
 app.commandLine.appendSwitch('disable-software-rasterizer');
 app.commandLine.appendSwitch('disable-dev-shm-usage');
-app.commandLine.appendSwitch('disable-features', 'VizDisplayCompositor');
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('enable-transparent-visuals');
-  app.commandLine.appendSwitch('disable-gpu-compositing');
+  // Off on Hyprland (native Wayland): with GPU compositing disabled a hidden window
+  // never composites its first frame, so ready-to-show never fires and it never maps.
+  if (require('./shared/windowChrome').detectWindowChrome(process.platform, process.env) !== 'compositor') {
+    app.commandLine.appendSwitch('disable-gpu-compositing');
+  } else {
+    // Electron 39 on Hyprland mis-scales monitors below 1.0 (reports 0.82 on the 0.75
+    // AOCs) and the content fills only ~75% of the window. Pinning the base scale to 1
+    // restores the real per-monitor scale (0.75 / 1.25).
+    app.commandLine.appendSwitch('force-device-scale-factor', '1');
+  }
 }
 // FIX: Remove remote-debugging-port — exposes DevTools to any local process
 // app.commandLine.appendSwitch('remote-debugging-port', '61513');
 const os = require('os');
 const Store = require('electron-store').default || require('electron-store');
+const { detectWindowChrome, usesAppDrawnResize, needsX11ForAppResize } = require('./shared/windowChrome');
+const { sanitizeBounds } = require('./shared/windowResize');
+const { execFilePort, HyprlandWindowControls } = require('./main/hyprland-window-controls');
+
+// Who draws the window edge: Hyprland = compositor chrome, everything else = app chrome.
+const windowChrome = detectWindowChrome(process.platform, process.env);
+
+// Native Wayland cannot move a window, so left/top app-drawn resize would fail.
+// Desktops that need app-drawn resize (GNOME, KDE...) run through XWayland instead.
+// Must run before app is ready.
+if (needsX11ForAppResize(process.platform, process.env)) {
+  app.commandLine.appendSwitch('ozone-platform', 'x11');
+}
+
+// Hyprland window commands addressed to our own window (Electron min/max don't work there).
+const compositorWindowControls =
+  windowChrome === 'compositor' ? new HyprlandWindowControls(execFilePort, process.pid) : null;
 
 const store = new Store();
 
@@ -59,7 +84,9 @@ function createWindow() {
     transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
-    resizable: true,
+    // App-drawn chrome: the system border sits in the transparent margin, so the
+    // renderer's own grab strips on the visible edge do the resizing instead.
+    resizable: !usesAppDrawnResize(process.platform, windowChrome),
     roundedCorners: true,
     ...(isMac ? { titleBarStyle: 'hiddenInset' } : {}),
     webPreferences: {
@@ -202,11 +229,25 @@ app.on('activate', () => {
 });
 
 // Window control IPC handlers
-ipcMain.handle('window-minimize', () => { if (mainWindow) mainWindow.minimize(); });
-ipcMain.handle('window-maximize', () => {
+// Matches minWidth/minHeight in the BrowserWindow options above.
+const MIN_WINDOW_SIZE = { width: 900, height: 600 };
+
+ipcMain.handle('window-minimize', async () => {
+  if (compositorWindowControls && (await compositorWindowControls.minimize().catch(() => false))) return;
+  if (mainWindow) mainWindow.minimize();
+});
+ipcMain.handle('window-maximize', async () => {
+  if (compositorWindowControls && (await compositorWindowControls.toggleMaximize().catch(() => false))) return;
   if (mainWindow) mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize();
 });
 ipcMain.handle('window-close', () => { if (mainWindow) mainWindow.close(); });
+ipcMain.handle('window-get-bounds', () => {
+  return mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : null;
+});
+ipcMain.handle('window-set-bounds', (event, value) => {
+  const bounds = sanitizeBounds(value, MIN_WINDOW_SIZE);
+  if (bounds && mainWindow && !mainWindow.isDestroyed()) mainWindow.setBounds(bounds);
+});
 
 // IPC Handlers with better error handling
 

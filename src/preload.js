@@ -1,4 +1,5 @@
 const { contextBridge, ipcRenderer } = require('electron');
+const { detectWindowChrome } = require('./shared/windowChrome');
 
 // FIX: Helper that registers a one-time-cleanup IPC listener.
 // Calling the returned function removes the listener, preventing accumulation
@@ -13,9 +14,13 @@ function makeListener(channel, callback) {
 // the ipcRenderer without exposing the entire object
 contextBridge.exposeInMainWorld('electronAPI', {
   // Window controls
+  windowChrome: detectWindowChrome(process.platform, process.env),
+  platform: process.platform,
   windowMinimize: () => ipcRenderer.invoke('window-minimize'),
   windowMaximize: () => ipcRenderer.invoke('window-maximize'),
   windowClose: () => ipcRenderer.invoke('window-close'),
+  windowGetBounds: () => ipcRenderer.invoke('window-get-bounds'),
+  windowSetBounds: bounds => ipcRenderer.invoke('window-set-bounds', bounds),
 
   // Model management
   getModels: () => ipcRenderer.invoke('get-models'),

@@ -37,7 +37,7 @@
     "clean": "rm -rf dist build out node_modules/.cache",
     "rebuild": "npm run clean && npm install && npm run build",
     "devtools": "electron . --dev --inspect",
-    "test": "echo \"No tests specified\" && exit 0",
+    "test": "node --test tests/",
     "lint": "eslint src --ext .js,.jsx,.ts,.tsx --fix",
     "lint:check": "eslint src --ext .js,.jsx,.ts,.tsx",
     "type-check": "tsc --noEmit",
