@@ -226,3 +226,5 @@ dist_electron/
 
 # Legacy code
 legacy/
+.env.*
+!.env.example
